@@ -67,6 +67,7 @@ public class Response {
      */
     public void setFile(File file) {
         this.file = file;
+        //setHeader("Context-type", serverName);
     }
     /*
      * Method to set the text to be sent in the reply

@@ -8,17 +8,20 @@ public abstract class AbstractRequestHandler {
     protected static final String DEFAULT_MIME_TYPE = "application/octet-stream";
     
     // Template method pattern
-    public void handle(Request request, Response response) {
+    public void handle(Request request, Response response, java.io.OutputStream out) {
         // Pre-processing
         preHandle(request, response);
         
         // Handle request based on HTTP method
         switch (request.method.toUpperCase()) {
             case "GET":
-                handleGet(request, response);
+                handleGet(request, response, out);
                 break;
             case "POST":
-                handlePost(request, response);
+                handlePost(request, response, out);
+                break;
+            case "DELETE":
+                handleDelete(request, response, out);
                 break;
             default:
                 handleUnsupportedMethod(request, response);
@@ -36,8 +39,12 @@ public abstract class AbstractRequestHandler {
         // Default post-processing, can be overridden
     }
 
-    protected abstract void handleGet(Request request, Response response);
-    protected abstract void handlePost(Request request, Response response);
+    protected abstract void handleGet(Request request, Response response, java.io.OutputStream out);
+    protected abstract void handlePost(Request request, Response response, java.io.OutputStream out);
+    
+    protected void handleDelete(Request request, Response response, java.io.OutputStream out) {
+        handleUnsupportedMethod(request, response);
+    }
     
     protected void handleUnsupportedMethod(Request request, Response response) {
         response.setError(ReplyCode.NOTIMPLEMENTED, request.version);

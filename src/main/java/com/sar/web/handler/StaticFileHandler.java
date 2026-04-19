@@ -25,10 +25,13 @@ public class StaticFileHandler extends AbstractRequestHandler {
     private static final Map<String, String> MIME_TYPES = new HashMap<>();
     
     static {
-        MIME_TYPES.put(".html", "text/html");
+        MIME_TYPES.put(".html", "text/html; charset=UTF-8");
+
         MIME_TYPES.put(".htm", "text/html");
         MIME_TYPES.put(".css", "text/css");
-        MIME_TYPES.put(".js", "text/javascript");
+        
+        MIME_TYPES.put(".js", "application/javascript");
+
         MIME_TYPES.put(".jpg", "image/jpeg");
         MIME_TYPES.put(".jpeg", "image/jpeg");
         MIME_TYPES.put(".png", "image/png");
@@ -36,7 +39,7 @@ public class StaticFileHandler extends AbstractRequestHandler {
     }
 
     @Override
-    protected void handleGet(Request request, Response response) {
+    protected void handleGet(Request request, Response response, java.io.OutputStream out) {
         String path = request.urlText;
         if (path.equals("/")) {
             path = "/"+homeFileName;
@@ -44,12 +47,18 @@ public class StaticFileHandler extends AbstractRequestHandler {
 
         String fullPath = baseDirectory + path;
         File file = new File(fullPath);
-        
+
+        //teste para ver se foi cahamado no porto seguro afinal 
+        //nao da tem de ser na connection
+
         try {
             if (file.exists() && file.isFile()) {
                 response.setCode(ReplyCode.OK);
                 response.setVersion(request.version);
                 response.setFile(file);
+                
+                response.setHeader("Content-Type", getMimeType(path));
+                response.setHeader("Content-Length", String.valueOf(file.length()));
                 // set file headers
                 logger.info("Serving file: {}", fullPath);
             } else {
@@ -64,7 +73,7 @@ public class StaticFileHandler extends AbstractRequestHandler {
     }
 
     @Override
-    protected void handlePost(Request request, Response response) {
+    protected void handlePost(Request request, Response response, java.io.OutputStream out) {
         // Static files don't handle POST requests
         logger.error("StaticFileHandler does not handle POST requests.");
         response.setError(ReplyCode.NOTIMPLEMENTED, request.version);

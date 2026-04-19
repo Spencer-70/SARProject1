@@ -54,8 +54,19 @@ public class Headers {
      * @param reader   reader object
      */
     public void readHeaders(BufferedReader reader) throws IOException {
-     
-    }
+        String line = reader.readLine();
+        while (line != null && !line.isEmpty()) {
+            int colonIndex = line.indexOf(':');
+            if (colonIndex > 0) {
+                String name = line.substring(0, colonIndex).trim();
+                String value = line.substring(colonIndex + 1).trim();
+                setHeader(name, value);
+                //debuuuuuuuuuuuuuug
+                logger.info("Header Parsed: {} -> {}", name, value);
+            }
+            line = reader.readLine();
+        }
+    }     
 
     public void writeHeaders(PrintStream writer) {
         headers.stringPropertyNames().forEach(name -> 

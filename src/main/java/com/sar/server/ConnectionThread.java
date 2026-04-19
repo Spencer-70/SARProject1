@@ -13,8 +13,13 @@ import java.io.InputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.io.PrintStream;
+
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
+
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.text.DateFormat;
 import java.text.SimpleDateFormat;
 import java.util.Locale;
@@ -70,6 +75,10 @@ public class ConnectionThread extends Thread  {
          req.version= st.nextToken();  // Store HTTP version
      
         // read the remaining headers in to the headers property of the request object   
+        req.headers.readHeaders(TextReader);
+        req.parseCookies();
+        //debuuuuuuuuuuuuuug
+        logger.info("Headers reading finished.");
         
         // check if the Content-Length size is different than zero. If true read the body of the request (that can contain POST data)
         int clength= 0;
@@ -85,20 +94,34 @@ public class ConnectionThread extends Thread  {
         }
         if (clength>0) {
             // Length is not 0 - read data to string
-            String str= new String ();
+            //String str= new String ();
             char [] cbuf= new char [clength];
             //the content is not formed by line ended with \n so it need to be read char by char
             int n, cnt= 0;
-            while ((cnt<clength) && ((n= TextReader.read (cbuf)) > 0)) {
-                str= str + new String (cbuf);
+            //while ((cnt<clength) && ((n= TextReader.read (cbuf)) > 0)) {
+            //    str= str + new String (cbuf);
+            while ((cnt<clength) && ((n= TextReader.read (cbuf, cnt, clength - cnt)) > 0)) {
                 cnt += n;
             }
             if (cnt != clength) {
                 logger.info("Read request with {}} data bytes and Content-Length = {}} bytes\n",cnt, clength);
                 return null;
             }
-            req.text= str;
+
+            //req.text= str;
+            req.text= new String(cbuf);
             logger.debug("Contents('"+req.text+"')\n");
+            
+            // Parse POST parameters if present
+            if (req.method.equals("POST") && req.text.length() > 0) {
+                String[] pairs = req.text.split("&");
+                for (String pair : pairs) {
+                    String[] fields = pair.split("=");
+                    String name = URLDecoder.decode(fields[0], StandardCharsets.UTF_8);
+                    String value = fields.length > 1 ? URLDecoder.decode(fields[1], StandardCharsets.UTF_8) : "";
+                    req.getPostParameters().setProperty(name, value);
+                }
+            }
         }
 
         return req;
@@ -113,6 +136,7 @@ public class ConnectionThread extends Thread  {
         PrintStream TextPrinter= null;
 
         try {
+            client.setSoTimeout(10000);
             /*get the input and output Streams for the TCP connection and build
               a text (ASCII) reader (TextReader) and writer (TextPrinter) */
             InputStream in = client.getInputStream( );
@@ -120,15 +144,51 @@ public class ConnectionThread extends Thread  {
                     new InputStreamReader(in, "8859_1" ));
             OutputStream out = client.getOutputStream( );
             TextPrinter = new PrintStream(out, false, "8859_1");
-            // Read and parse request
-            req= GetRequest(TextReader); //reads the input http request if everything was read ok it returns true
-            //Create response object. 
-            res= new Response(HTTPServer.ServerName);
-            // Let the controler (HttpContrller) handle the request and fill the response.
-            controller.handleRequest(req, res);
-            // Send response
-            res.send_Answer(TextPrinter);
 
+            boolean keepAlive = false;
+            do {
+                // Read and parse request
+                req= GetRequest(TextReader); //reads the input http request if everything was read ok it returns true
+
+                if (req == null) {
+                    break;
+                }
+
+                // HTTP to HTTPS Redirection (Step 0 - Part C)
+                if (ServerSock.getLocalPort() == HTTPServer.getPortHTTP()) {
+                    res = new Response(HTTPServer.ServerName);
+                    res.setVersion(req.version);
+                    res.setCode(ReplyCode.TMPREDIRECT); // 307 Temporary Redirect
+                    res.setHeader("Location", "https://localhost:" + HTTPServer.getPortHTTPS() + req.urlText);
+                    res.send_Answer(TextPrinter);
+                    return;
+                }
+
+                //Create response object. 
+                res= new Response(HTTPServer.ServerName);
+                
+                String connectionHeader = req.headers.getHeaderValue("Connection");
+                keepAlive = connectionHeader != null && connectionHeader.equalsIgnoreCase("keep-alive");
+                
+                if (keepAlive) {
+                    res.setHeader("Connection", "keep-alive");
+                } else {
+                    res.setHeader("Connection", "close");
+                }
+
+                // Se for a ligação SSE, removemos o timeout para a socket não cair aos 10 segundos!
+                if (req.urlText.toLowerCase().endsWith("events")) {
+                    client.setSoTimeout(0);
+                }
+
+                // Let the controler (HttpContrller) handle the request and fill the response.
+                controller.handleRequest(req, res, TextPrinter);
+                // Send response
+                res.send_Answer(TextPrinter);
+            } while (keepAlive);
+
+        } catch (SocketTimeoutException e) {
+            logger.info("Connection timed out waiting for next request");
         } catch (Exception e) {
             logger.error("Error processing request", e);
             if (res != null) {

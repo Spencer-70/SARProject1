@@ -1,5 +1,6 @@
 package com.sar.service;
 
+import java.io.IOException;
 import java.io.OutputStream;
 import java.util.List;
 import java.util.concurrent.CopyOnWriteArrayList;
@@ -43,7 +44,9 @@ public class EventBroadcaster {
      * @param clientStream the output stream to send events to
      */
     public void registerClient(OutputStream clientStream) {
-        // Implementation needed
+        if (clientStream != null) {
+            clients.add(clientStream);
+        }
     }
 
     /**
@@ -52,7 +55,9 @@ public class EventBroadcaster {
      * @param clientStream the output stream to remove
      */
     public void removeClient(OutputStream clientStream) {
-        // Implementation needed
+        if (clientStream != null) {
+            clients.remove(clientStream);
+        }
     }
 
     /**
@@ -64,7 +69,19 @@ public class EventBroadcaster {
      * @param eventData the data to broadcast (will be formatted as SSE event)
      */
     public void broadcast(String eventData) {
-        // Implementation needed
+        // Formatar para o protocolo SSE: obriga a começar por "data: " e acabar em "\n\n"
+        String sseMessage = "data: " + eventData + "\n\n";
+        byte[] messageBytes = sseMessage.getBytes();
+        
+        for (OutputStream client : clients) {
+            try {
+                client.write(messageBytes);
+                client.flush(); // Forçar o envio imediato na socket!
+            } catch (IOException e) {
+                // Se der erro de I/O, o cliente fechou a ligação (ex: fechou o browser)
+                removeClient(client);
+            }
+        }
     }
 
     /**

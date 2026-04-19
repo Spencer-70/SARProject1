@@ -37,9 +37,11 @@ import java.util.List;
 public class GroupServiceImpl implements GroupService {
     private static final Logger logger = LoggerFactory.getLogger(GroupServiceImpl.class);
     private final GroupRepository repository;
+    private final EventBroadcaster eventBroadcaster;
 
-    public GroupServiceImpl(GroupRepository repository) {
+    public GroupServiceImpl(GroupRepository repository, EventBroadcaster eventBroadcaster) {
         this.repository = repository;
+        this.eventBroadcaster = eventBroadcaster;
     }
 
     @Override
@@ -101,6 +103,11 @@ public class GroupServiceImpl implements GroupService {
             // String eventType = isNewGroup ? "group.created" : "group.updated";
             // String eventData = formatGroupAsJson(group, eventType);
             // eventBroadcaster.broadcast(eventData);
+            if (eventBroadcaster != null) {
+                String eventType = isNewGroup ? "group.created" : "group.updated";
+                String eventData = "{\"type\": \"" + eventType + "\"}";
+                eventBroadcaster.broadcast(eventData);
+            }
             
         } catch (Exception e) {
             logger.error("Error saving group: " + groupNumber, e);
@@ -117,6 +124,11 @@ public class GroupServiceImpl implements GroupService {
             // SSE Integration Point:
             // After successfully deleting the group, broadcast a deletion event.
             // Example: eventBroadcaster.broadcast("{\"type\":\"group.deleted\",\"groupNumber\":\"" + groupNumber + "\"}");
+
+            if (eventBroadcaster != null) {
+                String eventData = "{\"type\": \"group.deleted\"}";
+                eventBroadcaster.broadcast(eventData);
+            }
             
         } catch (Exception e) {
             logger.error("Error deleting group: " + groupNumber, e);

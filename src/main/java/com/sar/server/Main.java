@@ -75,13 +75,13 @@ public class Main {
         logger.info("Initializing Group Repository...");
         this.groupRepository = initializeGroupRepository(this.mongoClient);
 
-        // 3. Initialize Service
-        logger.info("Initializing Group Service...");
-        this.groupService = initializeGroupService(this.groupRepository);
-
-        // 4. Initialize EventBroadcaster for SSE
+        // 3. Initialize EventBroadcaster for SSE (TEM DE SER CRIADO ANTES DO SERVICE!)
         logger.info("Initializing Event Broadcaster...");
         this.eventBroadcaster = initializeEventBroadcaster();
+
+        // 4. Initialize Service
+        logger.info("Initializing Group Service...");
+        this.groupService = initializeGroupService(this.groupRepository, this.eventBroadcaster);
 
         // 5. Initialize Handlers   
         logger.info("Initializing Static File Handler...");
@@ -124,9 +124,9 @@ public class Main {
         }
     }
 
-    private GroupService initializeGroupService(GroupRepository repository) {
+    private GroupService initializeGroupService(GroupRepository repository, EventBroadcaster eventBroadcaster) {
         try {
-            return new GroupServiceImpl(repository);
+            return new GroupServiceImpl(repository, eventBroadcaster);
         } catch (Exception e) {
             logger.error("Failed to initialize Group Service", e);
             throw new RuntimeException("Service initialization failed", e);

@@ -58,7 +58,7 @@ public class HttpController {
     /**
      * Routes and handles the request
      */
-    public void handleRequest(Request request, Response response) {
+    public void handleRequest(Request request, Response response, java.io.OutputStream out) {
         try {
             //Check if request is null
             if (request == null) {
@@ -67,6 +67,18 @@ public class HttpController {
             }
             // Normalize URL
             String url = request.urlText.toLowerCase();
+            
+            // Remove a query string (tudo a partir do '?') para o routing funcionar corretamente
+            int questionMarkIndex = url.indexOf('?');
+            if (questionMarkIndex != -1) {
+                url = url.substring(0, questionMarkIndex);
+            }
+            //adicionei por causa do delete (http://localhost:20000/api?groupNumber=42) a seguir ao api 
+            //são dados, para ir para o ApiHandler tem de acabar em api, o resto é dados
+            //Métodos como o DELETE ou o GET não têm um Body no protocolo HTTP 
+            //têm de escrever a mensagem toda no próprio endereço do destinatário URL
+            //Daí ficar: /api?groupNumber=42
+
             while (url.startsWith("/")) {
                 url = url.substring(1);
             }
@@ -87,7 +99,7 @@ public class HttpController {
 
             // Handle the request
             logger.info("Routing request to handler: {}", handler.getClass().getSimpleName());
-            handler.handle(request, response);
+            handler.handle(request, response, out);
 
         } catch (Exception e) {
             logger.error("Error handling request", e);

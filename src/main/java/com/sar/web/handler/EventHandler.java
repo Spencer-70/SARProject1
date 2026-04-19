@@ -3,6 +3,9 @@ package com.sar.web.handler;
 import com.sar.service.EventBroadcaster;
 import com.sar.web.http.Request;
 import com.sar.web.http.Response;
+import com.sar.web.http.ReplyCode;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /**
  * EventHandler manages Server-Sent Events (SSE) connections for real-time updates.
@@ -42,6 +45,7 @@ import com.sar.web.http.Response;
  */
 public class EventHandler extends AbstractRequestHandler {
 
+    private static final Logger logger = LoggerFactory.getLogger(EventHandler.class);
     private final EventBroadcaster eventBroadcaster;
 
     /**
@@ -65,8 +69,24 @@ public class EventHandler extends AbstractRequestHandler {
      * 4. Handle cleanup when client disconnects
      */
     @Override
-    protected void handleGet(Request request, Response response) {
-        // Implementation needed
+    protected void handleGet(Request request, Response response, java.io.OutputStream out) {
+        logger.info("GET /events - Novo cliente SSE a ligar-se!");
+
+        // 1. Headers estritos do Server-Sent Events
+        response.setCode(ReplyCode.OK);
+        response.setHeader("Content-Type", "text/event-stream");
+        response.setHeader("Cache-Control", "no-cache");
+        response.setHeader("Connection", "keep-alive");
+        
+        // 2. Usar a stream que nos foi passada abertamente pela arquitetura base!
+        if (out != null) {
+            eventBroadcaster.registerClient(out);
+            logger.debug("Cliente SSE registado no Broadcaster com sucesso.");
+        }
+        
+        // Não é preciso loop infinito aqui! Quando este método termina, a ConnectionThread
+        // envia os cabeçalhos, bloqueia naturalmente à espera de novo input na socket
+        // (mas sem timeout porque pusemos setSoTimeout(0)), mantendo a ligação perfeita.
     }
 
     /**
@@ -74,7 +94,10 @@ public class EventHandler extends AbstractRequestHandler {
      * SSE connections are established via GET requests.
      */
     @Override
-    protected void handlePost(Request request, Response response) {
-        // Implementation needed (usually returns an error)
+    protected void handlePost(Request request, Response response, java.io.OutputStream out) {
+        logger.warn("POST /events - Método não permitido para SSE");
+        response.setCode(ReplyCode.BADREQ);
+        response.setHeader("Content-Type", "application/json");
+        response.setText("{\"error\": \"SSE endpoint only accepts GET requests\"}");
     }
 }

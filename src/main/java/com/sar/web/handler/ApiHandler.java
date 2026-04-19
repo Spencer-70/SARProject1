@@ -36,15 +36,30 @@ public class ApiHandler extends AbstractRequestHandler {
      * 
      * Appropriate HTTP headers must be set for JSON responses.
      */
-    @Override
-    protected void handleGet(Request request, Response response) {
+@Override
+    protected void handleGet(Request request, Response response, java.io.OutputStream out) {
         logger.debug("GET /api - Fetching all groups");
-        
-        // Students implement group retrieval and JSON formatting
-        
-        response.setCode(ReplyCode.OK);
-        response.setText("{\"message\":\"Students implement GET\"}");
+        try {
+            String htmlTable = groupService.generateGroupHtml();
+            
+            // Calculamos o tamanho exato da tabela no formato que o servidor usa
+            byte[] tableBytes = htmlTable.getBytes("ISO-8859-1");
+            
+            // 1. Definimos o tipo de texto e o tamanho exato (Content-Length)
+            response.setHeader("Content-Type", "text/html; charset=ISO-8859-1");
+            response.setHeader("Content-Length", String.valueOf(tableBytes.length));
+            
+            // 2. Enviamos a resposta normal
+            response.setCode(ReplyCode.OK);
+            response.setText(htmlTable);
+            
+        } catch (Exception e) {
+            logger.error("Error fetching groups", e);
+            response.setCode(ReplyCode.BADREQ);
+            response.setText("<p>Internal Server Error</p>");
+        }
     }
+
 
     /**
      * Handles POST /api - Create or update a group.
@@ -56,12 +71,90 @@ public class ApiHandler extends AbstractRequestHandler {
      * Appropriate HTTP headers must be set.
      */
     @Override
-    protected void handlePost(Request request, Response response) {
+    protected void handlePost(Request request, Response response, java.io.OutputStream out) {
         logger.debug("POST /api - Creating/updating group");
         
-        // Students implement form data parsing, validation, and persistence
-        
-        response.setCode(ReplyCode.NOTIMPLEMENTED);
-        response.setText("{\"message\":\"Students implement POST\"}");
+        try {
+            // 1. Extrair o groupNumber do Request.postParameters
+            String groupNumber = request.getPostParameters().getProperty("groupNumber");
+            
+            // 2. Validar se o groupNumber não está vazio
+            if (groupNumber == null || groupNumber.trim().isEmpty()) {
+                String errorJson = "{\"error\": \"groupNumber is required and cannot be empty\"}";
+                response.setHeader("Content-Type", "application/json");
+                response.setHeader("Content-Length", String.valueOf(errorJson.getBytes().length));
+                response.setCode(ReplyCode.BADREQ); // HTTP 400
+                response.setText(errorJson);
+                return;
+            }
+            
+            // 3. Extrair os números e nomes
+            String number0 = request.getPostParameters().getProperty("number0", "");
+            String number1 = request.getPostParameters().getProperty("number1", "");
+            String name0 = request.getPostParameters().getProperty("name0", "");
+            String name1 = request.getPostParameters().getProperty("name1", "");
+            
+            String[] numbers = { number0, number1 };
+            String[] names = { name0, name1 };
+            
+            // 4. Extrair o counter (se for 'on', é true, senão false)
+            String counterParam = request.getPostParameters().getProperty("counter");
+            boolean counter = "on".equalsIgnoreCase(counterParam);
+            
+            // 5. Chamar o serviço para gravar o grupo
+            groupService.saveGroup(groupNumber, numbers, names, counter);
+            
+            // 6. Definir o cookie
+            response.setHeader("Set-Cookie", "lastGroupNumber=" + groupNumber + "; Path=/");
+            
+            // 7. Definir a resposta de sucesso com JSON
+            String successJson = "{\"success\": true, \"message\": \"Group saved successfully\"}";
+            response.setHeader("Content-Type", "application/json");
+            response.setHeader("Content-Length", String.valueOf(successJson.getBytes().length));
+            response.setCode(ReplyCode.OK);
+            response.setText(successJson);
+            
+        } catch (Exception e) {
+            logger.error("Error processing POST request", e);
+            String errorJson = "{\"error\": \"Internal server error\"}";
+            response.setHeader("Content-Type", "application/json");
+            response.setHeader("Content-Length", String.valueOf(errorJson.getBytes().length));
+            response.setCode(ReplyCode.BADREQ);
+            response.setText(errorJson);
+        }
+    }
+
+    @Override
+    protected void handleDelete(Request request, Response response, java.io.OutputStream out) {
+        logger.debug("DELETE /api - Deleting group");
+        try {
+            // O frontend manda o parâmetro pelo URL, ex: /api?groupNumber=1
+            String query = request.urlText;
+            String groupNumber = null;
+            
+            // Extrair o número do grupo da string "?groupNumber=1"
+            if (query != null && query.contains("groupNumber=")) {
+                groupNumber = query.substring(query.indexOf("groupNumber=") + 12);
+            }
+            
+            if (groupNumber == null || groupNumber.trim().isEmpty()) {
+                response.setCode(ReplyCode.BADREQ);
+                response.setText("{\"error\": \"Group number is required\"}");
+                return;
+            }
+            
+            // Chama o serviço para apagar na base de dados
+            groupService.deleteGroup(groupNumber);
+            
+            // Sucesso!
+            response.setCode(ReplyCode.OK);
+            response.setHeader("Content-Type", "application/json");
+            response.setText("{\"success\": true}");
+            
+        } catch (Exception e) {
+            logger.error("Error deleting group", e);
+            response.setCode(ReplyCode.BADREQ);
+            response.setText("{\"error\": \"Failed to delete group\"}");
+        }
     }
 }
